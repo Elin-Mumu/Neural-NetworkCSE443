@@ -16,7 +16,7 @@ This project trains a CNN to look at a child's chest X-ray and say if it is norm
 Python, TensorFlow/Keras, scikit-learn, pandas, NumPy, Matplotlib, Google Colab
 
 ## Dataset
-- Chest X-ray images of children aged 1 to 5, from one hospital. The task says there are 5,863 images.
+- Chest X-ray images of children aged 1 to 5, from one hospital. The task says there are 5,863 images. I counted 5,856 in the files.
 - There are two classes, Normal and Pneumonia, and three folders: `train`, `val` and `test`.
 - The test folder has 624 images: 234 normal and 390 pneumonia.
 
@@ -45,7 +45,14 @@ story. If we say "pneumonia" for every test image, we already get 0.625 accuracy
 - The learning rate goes down, and training stops early, when the validation loss stops getting better.
 
 ## Findings
-Test results with the normal cutoff of 0.5:
+### Training
+![Loss and AUC for each epoch](training_curves.png)
+
+Training stopped after 16 of the 25 epochs. Epoch 10 had the lowest validation loss (0.131), so I used the model from that epoch.
+The validation loss jumps a lot in the first epochs. It gets calmer after the learning rate goes down.
+
+### Test results
+Results with the normal cutoff of 0.5:
 
 | Metric | Value |
 |---|---|
@@ -58,6 +65,14 @@ Test results with the normal cutoff of 0.5:
 - The model found 382 of the 390 pneumonia cases and missed 8.
 - It called 89 of the 234 normal X-rays pneumonia. This is the biggest problem.
 - The validation ROC-AUC was 0.991, higher than on test. Maybe the test images are a little different from the training images.
+
+![Confusion matrix and ROC curve on the test set](test_results.png)
+
+### Wrong predictions
+![The six most confident mistakes](wrong_predictions.png)
+
+These are the six mistakes where the model was most sure. All six are normal X-rays, and the model gave them 0.99 or more for
+pneumonia. So the model is not only making mistakes on close cases. Sometimes it is very sure and still wrong.
 
 ### Trying another cutoff
 I also picked a cutoff from the validation set. It came out as 0.354.
@@ -91,4 +106,5 @@ To run it on your own computer, first do `pip install -r requirements.txt`.
     problem-1-chest-xray/
       pneumonia_cnn.ipynb   code and outputs
       requirements.txt      Python packages
+      *.png                 graphs from the notebook
       README.md             this file

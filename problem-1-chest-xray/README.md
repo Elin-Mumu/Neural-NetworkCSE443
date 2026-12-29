@@ -1,110 +1,114 @@
-# Chest X-ray Classification: Normal or Pneumonia
+# Pneumonia Detection from Chest X-rays
 
-This project trains a CNN to look at a child's chest X-ray and say if it is normal or pneumonia.
+The task is to look at a child's chest X-ray and say if it is **normal** or **pneumonia**. I trained two models and tested both on
+the same 624 images.
 
-## Contents
-1. [Tools](#tools)
-2. [Dataset](#dataset)
-3. [Approach](#approach)
-4. [Methodology](#methodology)
-5. [Findings](#findings)
-6. [Limitations](#limitations)
-7. [How to run](#how-to-run)
-8. [Folder structure](#folder-structure)
+| | Small CNN | DenseNet121 |
+|---|---|---|
+| Accuracy | 0.845 | **0.859** |
+| ROC-AUC | 0.943 | **0.968** |
+| Pneumonia cases missed (of 390) | 8 | **2** |
+| Normal X-rays called pneumonia (of 234) | 89 | **86** |
 
-## Tools
-Python, TensorFlow/Keras, scikit-learn, pandas, NumPy, Matplotlib, Google Colab
+Both models are good at finding pneumonia. Both also call too many healthy children sick.
+
+**Tools:** Python, TensorFlow/Keras, scikit-learn, pandas, Matplotlib, Google Colab (T4 GPU)
 
 ## Dataset
-- Chest X-ray images of children aged 1 to 5, from one hospital. The task says there are 5,863 images. I counted 5,856 in the files.
-- There are two classes, Normal and Pneumonia, and three folders: `train`, `val` and `test`.
-- The test folder has 624 images: 234 normal and 390 pneumonia.
+
+| Folder | Normal | Pneumonia |
+|---|---|---|
+| train | 1341 | 3875 |
+| val | 8 | 8 |
+| test | 234 | 390 |
+
+The images are from children aged 1 to 5. The task says 5,863 images, but I counted 5,856.
+
+Two things here changed how I worked:
+
+- **There is much more pneumonia than normal.** A model that always says "pneumonia" already gets 62.5% on the test set. So I also
+  looked at recall and ROC-AUC, not only accuracy.
+- **The val folder has only 16 images.** That is too few to choose a model.
 
 ## Approach
-I trained a small CNN from scratch. There are more pneumonia images than normal images, so accuracy alone does not tell the full
-story. If we say "pneumonia" for every test image, we already get 0.625 accuracy. So I also checked recall, precision and ROC-AUC.
+
+I started with a small CNN from scratch to see how far a simple model can go. It gave many false alarms, so then I tried
+DenseNet121, which already learned from ImageNet.
 
 ## Methodology
-**Splitting the data**
-- The `val` folder is very small, so I mixed it with `train` and made a new split. About 1/7 of the images went to validation.
-- Some patients have more than one X-ray. I kept all images of one patient on the same side, using the patient ID in the file name.
-- I used the test folder only at the end.
 
-**Preparing the images**
-- Grayscale, 180x180, pixel values from 0 to 1.
-- Small rotation, zoom and shift for augmentation. I did not flip the images, because then the heart goes to the wrong side.
+**Data split.** I joined train and val and split them again: 4468 images for training and 764 for validation. Some children have
+more than one X-ray, so I kept all images of one child on the same side. The test folder was used only at the end.
 
-**Model**
-- 4 conv blocks with 32, 64, 128 and 256 filters. Each block has convolution, batch norm, ReLU and max pooling.
-- After that, global average pooling, a dense layer with 64 units, dropout and a sigmoid output.
-- About 400k parameters in total.
+**Augmentation.** Small rotation, zoom and shift. No flipping, because then the heart goes to the wrong side.
 
-**Training**
-- Adam optimizer with binary cross-entropy loss.
-- Class weights, because the classes are not equal in size.
-- The learning rate goes down, and training stops early, when the validation loss stops getting better.
+**Models**
+
+| | Small CNN | DenseNet121 |
+|---|---|---|
+| Notebook | `pneumonia_cnn.ipynb` | `densenet_transfer.ipynb` |
+| Input | 180x180, grayscale | 224x224, 3 channels |
+| Network | 4 conv blocks (32, 64, 128, 256), dense 64 | DenseNet121 with a new output layer |
+| Starting weights | random | ImageNet |
+| Learning rate | 0.001 | 0.00002 |
+
+Both use Adam, binary cross-entropy, dropout, class weights and early stopping on the validation loss.
+
+*Note on DenseNet:* the notebook has a Step 1 that trains only the output layer. In my last run the model was built again after that
+step, so the final model comes from Step 2 only. The first 3 epochs in that graph are from the earlier step.
 
 ## Findings
-### Training
-![Loss and AUC for each epoch](training_curves.png)
 
-Training stopped after 16 of the 25 epochs. Epoch 10 had the lowest validation loss (0.131), so I used the model from that epoch.
-The validation loss jumps a lot in the first epochs. It gets calmer after the learning rate goes down.
+### Small CNN
 
-### Test results
-Results with the normal cutoff of 0.5:
+![Training curves of the small CNN](training_curves.png)
 
-| Metric | Value |
-|---|---|
-| Accuracy | 0.845 |
-| Pneumonia recall | 0.979 |
-| Normal recall | 0.620 |
-| Pneumonia precision | 0.811 |
-| ROC-AUC | 0.943 |
+The validation loss jumps a lot at first and gets calmer when the learning rate goes down. Epoch 10 was the best, so I used that one.
 
-- The model found 382 of the 390 pneumonia cases and missed 8.
-- It called 89 of the 234 normal X-rays pneumonia. This is the biggest problem.
-- The validation ROC-AUC was 0.991, higher than on test. Maybe the test images are a little different from the training images.
+![Test results of the small CNN](test_results.png)
 
-![Confusion matrix and ROC curve on the test set](test_results.png)
+It found 382 of the 390 pneumonia cases, but called 89 of the 234 normal X-rays pneumonia.
 
-### Wrong predictions
-![The six most confident mistakes](wrong_predictions.png)
+These are the mistakes it was most sure about:
 
-These are the six mistakes where the model was most sure. All six are normal X-rays, and the model gave them 0.99 or more for
-pneumonia. So the model is not only making mistakes on close cases. Sometimes it is very sure and still wrong.
+![Most confident mistakes of the small CNN](wrong_predictions.png)
 
-### Trying another cutoff
-I also picked a cutoff from the validation set. It came out as 0.354.
+All six are normal X-rays, and the model was at least 99% sure they were pneumonia.
 
-| Metric | Cutoff 0.5 | Cutoff 0.354 |
-|---|---|---|
-| Accuracy | 0.845 | 0.821 |
-| Pneumonia recall | 0.979 | 0.990 |
-| Normal recall | 0.620 | 0.538 |
-| Pneumonia precision | 0.811 | 0.781 |
-| Pneumonia cases missed | 8 | 4 |
-| False alarms | 89 | 108 |
+### DenseNet121
 
-It found 4 more pneumonia cases but gave 19 more false alarms. I would keep 0.5 here. If missing a sick child is much worse than
-a false alarm, then the lower cutoff makes sense.
+![Test results of DenseNet121](densenet_test_results.png)
 
-Next I would try a pretrained model to bring the false alarms down.
+It missed only 2 pneumonia cases. I hoped it would also fix the false alarms, but they only went from 89 to 86.
+
+### Changing the cutoff
+
+Normally the model says "pneumonia" above 0.5. I also took a cutoff from the validation set to see if it helps.
+
+| Model | Cutoff | Accuracy | Missed | False alarms |
+|---|---|---|---|---|
+| Small CNN | 0.5 | 0.845 | 8 | 89 |
+| Small CNN | 0.354 | 0.821 | 4 | 108 |
+| DenseNet121 | 0.5 | 0.859 | 2 | 86 |
+| DenseNet121 | 0.437 | 0.846 | 2 | 94 |
+
+It did not help much, so I kept 0.5.
+
+### Why so many false alarms?
+
+Both models did better on validation than on test. The ROC-AUC went from 0.991 to 0.943 for the small CNN, and from 0.998 to 0.968
+for DenseNet121. My guess is that the normal images in the test folder are a bit different from the ones in the training folder. I
+did not check this, and it is the first thing I would look at next.
 
 ## Limitations
-- All images are from small children at one hospital. It may not work for adults or other hospitals.
-- I did not check which part of the X-ray the model looks at.
-- This is only an experiment. It should not be used to diagnose real patients.
+
+- All images are from one hospital and from small children. The models may not work for other patients.
+- I trained each model once. Another run can give slightly different numbers.
+- I did not check which part of the X-ray the models look at.
+- This is a study project, not a tool for real diagnosis.
 
 ## How to run
-1. Open `pneumonia_cnn.ipynb` in Google Colab.
-2. Choose a GPU runtime and click Run all. The notebook downloads the dataset itself.
 
-To run it on your own computer, first do `pip install -r requirements.txt`.
+Open one of the notebooks in Google Colab, choose a GPU runtime and click **Run all**. The dataset downloads by itself.
 
-## Folder structure
-    problem-1-chest-xray/
-      pneumonia_cnn.ipynb   code and outputs
-      requirements.txt      Python packages
-      *.png                 graphs from the notebook
-      README.md             this file
+On your own computer, first run `pip install -r requirements.txt`.

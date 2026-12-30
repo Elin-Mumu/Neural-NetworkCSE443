@@ -10,6 +10,8 @@ the same 624 images.
 | Pneumonia cases missed (of 390) | 8 | **2** |
 | Normal X-rays called pneumonia (of 234) | 89 | **86** |
 
+**My final model is DenseNet121.** It was better than the small CNN on both the validation set and the test set.
+
 Both models are good at finding pneumonia. Both also call too many healthy children sick.
 
 **Tools:** Python, TensorFlow/Keras, scikit-learn, pandas, Matplotlib, Google Colab (T4 GPU)
